@@ -1,135 +1,71 @@
+-- Treesitter: parser installs and highlighting.
+--
+-- This uses the `main` branch of nvim-treesitter, which supports Neovim 0.12+.
+-- The old `master` branch is archived and breaks on 0.12 (markdown injections
+-- crash the highlighter with "attempt to call method 'range'").
+--
+-- `main` builds parsers with the tree-sitter CLI, so it needs `tree-sitter`
+-- 0.26.1 or later on PATH plus a C compiler. Check with `:checkhealth nvim-treesitter`.
+-- See `:help nvim-treesitter`.
+
+-- Parsers to install. Installing is a no-op when a parser is already present.
+local languages = {
+  'bash',
+  'c',
+  'csv',
+  'diff',
+  'html',
+  'lua',
+  'luadoc',
+  'markdown',
+  'markdown_inline',
+  'nu',
+  'query',
+  'rust',
+  'toml',
+  'vim',
+  'vimdoc',
+  'xml',
+}
+
 return {
   {
-      "nvim-treesitter/nvim-treesitter",
-    event = { "BufReadPost", "BufNewFile" },
-      config = function()
-          local uv = vim.uv or vim.loop
-          local ok_parsers, parsers = pcall(require, "nvim-treesitter.parsers")
+    'nvim-treesitter/nvim-treesitter',
+    branch = 'main',
+    -- `main` does not support lazy-loading.
+    lazy = false,
+    build = ':TSUpdate',
+    dependencies = {
+      -- Adds `nurfile` filetype detection. Its queries are shadowed by the
+      -- ones nvim-treesitter installs, which match the installed nu parser.
+      { 'nushell/tree-sitter-nu' },
+    },
+    config = function()
+      require('nvim-treesitter').install(languages)
 
-          local function parser_lib_extension()
-              if vim.fn.has "win32" == 1 then
-                  return "dll"
-              end
-              if vim.fn.has "mac" == 1 or vim.fn.has "macunix" == 1 then
-                  return "dylib"
-              end
-              return "so"
+      -- To test a locally built nu parser (e.g. from a tree-sitter-nu checkout),
+      -- point NU_TREE_SITTER_PARSER at the compiled library. The installed
+      -- queries must match that parser's node types, or highlighting fails.
+      local nu_parser = vim.env.NU_TREE_SITTER_PARSER
+      if nu_parser and nu_parser ~= '' then
+        local ok, err = pcall(vim.treesitter.language.add, 'nu', { path = vim.fn.expand(nu_parser) })
+        if not ok then
+          vim.notify('NU_TREE_SITTER_PARSER: ' .. tostring(err), vim.log.levels.WARN)
+        end
+      end
+
+      -- Start treesitter highlighting for every filetype that has a parser.
+      vim.api.nvim_create_autocmd('FileType', {
+        group = vim.api.nvim_create_augroup('kickstart-treesitter-start', { clear = true }),
+        callback = function(args)
+          local lang = vim.treesitter.language.get_lang(args.match)
+          if lang and vim.treesitter.language.add(lang) then
+            -- pcall: a query that doesn't match its parser falls back to regex syntax.
+            pcall(vim.treesitter.start, args.buf, lang)
           end
-
-          local function nu_candidate_paths()
-              local ext = parser_lib_extension()
-              local candidates = {}
-
-              local function add(path)
-                  if path and path ~= "" then
-                      table.insert(candidates, vim.fn.expand(path))
-                  end
-              end
-
-              -- User override path, works on all operating systems.
-              add(vim.env.NU_TREE_SITTER_PARSER)
-
-              -- Common parser install locations.
-              add(vim.fs.joinpath(vim.fn.stdpath "data", "tree-sitter", "lib", "nu." .. ext))
-              add(vim.fs.joinpath(vim.fn.stdpath "data", "site", "parser", "nu." .. ext))
-
-              -- Legacy/custom paths used in some setups.
-              if vim.fn.has "win32" == 1 then
-                  add((vim.env.LOCALAPPDATA or "") .. "/tree-sitter/lib/nu.dll")
-              end
-              if vim.fn.has "mac" == 1 or vim.fn.has "macunix" == 1 then
-                  add((vim.env.HOME or "") .. "/src/tree-sitter-nu/nu.dylib")
-              end
-
-              return candidates
-          end
-
-          local function try_register_nu_parser()
-              if not (vim.treesitter and vim.treesitter.language and vim.treesitter.language.add) then
-                  return false
-              end
-
-              for _, path in ipairs(nu_candidate_paths()) do
-                  if uv.fs_stat(path) then
-                      local ok = pcall(vim.treesitter.language.add, "nu", { path = path })
-                      if ok then
-                          return true
-                      end
-                  end
-              end
-
-              -- Fall back to default runtime parser discovery.
-              return pcall(vim.treesitter.language.add, "nu")
-          end
-
-          local nu_registered = try_register_nu_parser()
-          local nu_parser_ready = false
-
-          if ok_parsers and parsers.has_parser "nu" then
-              -- Smoke test parser creation without depending on current buffer/filetype state.
-              nu_parser_ready = pcall(vim.treesitter.get_string_parser, "", "nu")
-          end
-
-          if not nu_parser_ready and not nu_registered then
-              vim.notify(
-                  "Nu Treesitter parser is unavailable. Set NU_TREE_SITTER_PARSER to your parser file path if needed.",
-                  vim.log.levels.WARN
-              )
-          end
-
-          local function nu_highlight_query_ok()
-              if not nu_parser_ready then
-                  return false
-              end
-              return pcall(vim.treesitter.query.get, "nu", "highlights")
-          end
-
-          require("nvim-treesitter.configs").setup {
-              ensure_installed = { "nu" }, -- Ensure the "nu" parser is installed
-              highlight = {
-                  enable = true,            -- Enable syntax highlighting
-                  -- Prevent startup crashes when parser creation fails or if the Nushell highlight query is invalid.
-                  disable = function(lang)
-                      if lang == "nu" then
-                          return not nu_highlight_query_ok()
-                      end
-                      return false
-                  end,
-              },
-              -- OPTIONAL!! These enable ts-specific textobjects.
-              -- So you can hit `yaf` to copy the closest function,
-              -- `dif` to clear the content of the closest function,
-              -- or whatever keys you map to what query.
-              textobjects = {
-                  select = {
-                      enable = true,
-                      keymaps = {
-                          -- You can use the capture groups defined in textobjects.scm
-                          -- For example:
-                          -- Nushell only
-                          ["aP"] = "@pipeline.outer",
-                          ["iP"] = "@pipeline.inner",
-
-                          -- supported in other languages as well
-                          ["af"] = "@function.outer",
-                          ["if"] = "@function.inner",
-                          ["al"] = "@loop.outer",
-                          ["il"] = "@loop.inner",
-                          ["aC"] = "@conditional.outer",
-                          ["iC"] = "@conditional.inner",
-                          ["iS"] = "@statement.inner",
-                          ["aS"] = "@statement.outer",
-                      }, -- keymaps
-                  }, -- select
-              }, -- textobjects
-          }
-      end,
-      dependencies = {
-          -- Install official queries and filetype detection
-          -- alternatively, see section "Install official queries only"
-          { "nushell/tree-sitter-nu" },
-      },
-      build = ":TSUpdate",
+        end,
+      })
+    end,
   },
 }
 -- vim: ts=2 sts=2 sw=2 et

@@ -9,7 +9,9 @@ return {
   { -- Fuzzy Finder (files, lsp, etc)
     'nvim-telescope/telescope.nvim',
     event = 'VimEnter',
-    branch = '0.1.x',
+    -- Latest release tag. The old 0.1.x branch calls nvim-treesitter `master`-only
+    -- APIs in its previewer and breaks with nvim-treesitter `main`.
+    version = '*',
     dependencies = {
       'nvim-lua/plenary.nvim',
       { -- If encountering errors, see telescope-fzf-native README for installation instructions

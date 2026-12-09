@@ -43,6 +43,10 @@ local check_external_reqs = function()
     vim.fn.stdpath 'data' .. '/lsp-servers/lua-language-server/bin/lua-language-server.exe',
     vim.fn.stdpath 'data' .. '/lsp-servers/lua-language-server/lua-language-server',
     vim.fn.stdpath 'data' .. '/lsp-servers/lua-language-server/lua-language-server.exe',
+    -- Mason installs (mason-packages is the Windows install root set in lspconfig.lua).
+    vim.fn.stdpath 'data' .. '/mason/bin/lua-language-server',
+    vim.fn.stdpath 'data' .. '/mason/bin/lua-language-server.cmd',
+    vim.fn.stdpath 'data' .. '/mason-packages/bin/lua-language-server.cmd',
   }
   local lua_ls_fallback
   for _, path in ipairs(lua_ls_fallbacks) do

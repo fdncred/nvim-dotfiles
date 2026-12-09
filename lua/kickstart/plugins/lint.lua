@@ -47,7 +47,22 @@ return {
       vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'InsertLeave' }, {
         group = lint_augroup,
         callback = function()
-          lint.try_lint()
+          -- Only run linters that are installed, so a missing tool (e.g. markdownlint)
+          -- doesn't raise an error every time a buffer is entered.
+          local names = vim.tbl_filter(function(name)
+            local linter = lint.linters[name]
+            if type(linter) == 'function' then
+              linter = linter()
+            end
+            local cmd = linter and linter.cmd
+            if type(cmd) == 'function' then
+              cmd = cmd()
+            end
+            return type(cmd) == 'string' and vim.fn.executable(cmd) == 1
+          end, lint.linters_by_ft[vim.bo.filetype] or {})
+          if #names > 0 then
+            lint.try_lint(names)
+          end
         end,
       })
     end,
