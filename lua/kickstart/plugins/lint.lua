@@ -2,7 +2,7 @@ return {
 
   { -- Linting
     'mfussenegger/nvim-lint',
-    event = { 'BufReadPre', 'BufNewFile' },
+    event = require 'kickstart.file-events'(),
     config = function()
       local lint = require 'lint'
       lint.linters_by_ft = {
@@ -44,27 +44,38 @@ return {
       -- Create autocommand which carries out the actual linting
       -- on the specified events.
       local lint_augroup = vim.api.nvim_create_augroup('lint', { clear = true })
+      -- Only run linters that are installed, so a missing tool (e.g. markdownlint)
+      -- doesn't raise an error every time a buffer is entered. The check is cached
+      -- per session (restart after installing a linter): a failed executable()
+      -- lookup takes ~0.3s on Windows with a long PATH.
+      local installed = {}
+      local function is_installed(name)
+        if installed[name] == nil then
+          local linter = lint.linters[name]
+          if type(linter) == 'function' then
+            linter = linter()
+          end
+          local cmd = linter and linter.cmd
+          if type(cmd) == 'function' then
+            cmd = cmd()
+          end
+          installed[name] = type(cmd) == 'string' and vim.fn.executable(cmd) == 1
+        end
+        return installed[name]
+      end
+      local function try_lint()
+        local names = vim.tbl_filter(is_installed, lint.linters_by_ft[vim.bo.filetype] or {})
+        if #names > 0 then
+          lint.try_lint(names)
+        end
+      end
+
       vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'InsertLeave' }, {
         group = lint_augroup,
-        callback = function()
-          -- Only run linters that are installed, so a missing tool (e.g. markdownlint)
-          -- doesn't raise an error every time a buffer is entered.
-          local names = vim.tbl_filter(function(name)
-            local linter = lint.linters[name]
-            if type(linter) == 'function' then
-              linter = linter()
-            end
-            local cmd = linter and linter.cmd
-            if type(cmd) == 'function' then
-              cmd = cmd()
-            end
-            return type(cmd) == 'string' and vim.fn.executable(cmd) == 1
-          end, lint.linters_by_ft[vim.bo.filetype] or {})
-          if #names > 0 then
-            lint.try_lint(names)
-          end
-        end,
+        callback = try_lint,
       })
+      -- Lint the buffer that was already open when this loaded.
+      try_lint()
     end,
   },
 }

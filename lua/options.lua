@@ -21,7 +21,17 @@ vim.opt.showmode = false
 -- Sync clipboard between OS and Neovim.
 --  Remove this option if you want your OS clipboard to remain independent.
 --  See `:help 'clipboard'`
-vim.opt.clipboard = 'unnamedplus'
+--
+--  Clipboard provider detection probes several tools with executable(), and every
+--  miss scans all of $PATH x $PATHEXT -- ~0.8s on Windows with a long PATH. So name
+--  the provider up front (win32yank.exe ships in Neovim's own bin/ dir), and set the
+--  option after the UI is up so it never delays the first screen.
+if vim.fn.has 'win32' == 1 then
+  vim.g.clipboard = 'win32yank'
+end
+vim.schedule(function()
+  vim.opt.clipboard = 'unnamedplus'
+end)
 
 -- Enable break indent
 vim.opt.breakindent = true
