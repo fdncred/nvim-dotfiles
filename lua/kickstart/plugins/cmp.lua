@@ -37,6 +37,23 @@ return {
       'hrsh7th/cmp-path',
     },
     config = function()
+      -- nvim-cmp's documentation window still calls vim.lsp.util.stylize_markdown(),
+      -- which Neovim 0.13 deprecates (warning on the first completion popup) and 0.14
+      -- removes. Silence just that warning until nvim-cmp stops using it.
+      local stylize_markdown = vim.lsp.util.stylize_markdown
+      if stylize_markdown and vim.fn.has 'nvim-0.13' == 1 then
+        vim.lsp.util.stylize_markdown = function(...)
+          local deprecate = vim.deprecate
+          vim.deprecate = function() end
+          local ok, result = pcall(stylize_markdown, ...)
+          vim.deprecate = deprecate
+          if not ok then
+            error(result, 0)
+          end
+          return result
+        end
+      end
+
       -- See `:help cmp`
       local cmp = require 'cmp'
       local luasnip = require 'luasnip'

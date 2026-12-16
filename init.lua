@@ -97,16 +97,38 @@ vim.g.loaded_netrwPlugin = 1
 -- Set to true if you have a Nerd Font installed and selected in the terminal
 vim.g.have_nerd_font = true
 
-require('vim._core.ui2').enable {
-  enable = true,
-  msg = {
-    targets = 'cmd',
-    pager = { height = 0.5 },
-    dialog = { height = 0.5 },
-    msg = { height = 0.5 },
-  },
-}
-vim.opt.messagesopt:append { 'maxheight:50', 'timeout:4500' }
+-- Experimental message/cmdline UI. Its options changed in Neovim 0.13: the msg
+-- timeout and cmdline height moved into 'messagesopt' (timeout/maxheight) and
+-- `target` became `targets`. Passing the old keys on 0.13 is a hard error.
+local ok_ui2, ui2_err = pcall(function()
+  local ui2 = require 'vim._core.ui2'
+  if vim.fn.has 'nvim-0.13' == 1 then
+    ui2.enable {
+      enable = true,
+      msg = {
+        targets = 'cmd',
+        pager = { height = 0.5 },
+        dialog = { height = 0.5 },
+        msg = { height = 0.5 },
+      },
+    }
+    vim.opt.messagesopt:append { 'maxheight:50', 'timeout:4500' }
+  else
+    ui2.enable {
+      enable = true,
+      msg = {
+        target = 'cmd',
+        pager = { height = 0.5 },
+        dialog = { height = 0.5 },
+        cmd = { height = 0.5 },
+        msg = { height = 0.5, timeout = 4500 },
+      },
+    }
+  end
+end)
+if not ok_ui2 then
+  vim.notify('ui2 setup failed: ' .. tostring(ui2_err), vim.log.levels.WARN)
+end
 
 -- [[ Setting options ]]
 require 'options'
